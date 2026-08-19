@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OptiAqua - Dashboard IoT</title>
+    <!-- Tailwind CSS para diseño moderno -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js para líneas de tiempo dinámicas -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Paho MQTT JavaScript Client -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans antialiased min-h-screen p-6">
+
+    <div class="max-w-6xl mx-auto space-y-6">
+        <!-- Encabezado -->
+        <header class="flex flex-col md:flex-row justify-between items-center bg-slate-800 border border-slate-700 p-6 rounded-2xl shadow-xl">
+            <div>
+                <h1 class="text-3xl font-extrabold text-cyan-400 tracking-wider">OptiAqua</h1>
+                <p class="text-sm text-slate-400 mt-1">Sistema de Monitoreo Hídrico y Automatización por Telemetría MQTT</p>
+            </div>
+            <div id="conexion-estado" class="mt-4 md:mt-0 px-4 py-2 bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-full text-xs font-semibold uppercase tracking-widest flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span> Desconectado
+            </div>
+        </header>
+
+        <!-- Tarjetas de Sensores en Tiempo Real -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <!-- Lluvia -->
+            <div class="bg-slate-800 border border-slate-700 p-6 rounded-2xl shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 right-0 p-4 text-cyan-500/20 text-5xl font-black">🌧️</div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Sensor de Lluvia</h3>
+                <p class="text-3xl font-black text-cyan-300 mt-2"><span id="val-lluvia">0</span><span class="text-lg text-slate-400">%</span></p>
+                <p class="text-xs text-slate-400 mt-1">Estado: <span id="val-lloviendo" class="font-semibold text-cyan-400">NO</span></p>
+            </div>
+            <!-- Tanque 1 -->
+            <div class="bg-slate-800 border border-slate-700 p-6 rounded-2xl shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 right-0 p-4 text-blue-500/20 text-5xl font-black">📏</div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Nivel Tanque 1</h3>
+                <p class="text-3xl font-black text-blue-400 mt-2"><span id="val-t1">0.0</span><span class="text-lg text-slate-400"> cm</span></p>
+            </div>
+            <!-- Tanque 2 -->
+            <div class="bg-slate-800 border border-slate-700 p-6 rounded-2xl shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 right-0 p-4 text-blue-500/20 text-5xl font-black">📏</div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Nivel Tanque 2</h3>
+                <p class="text-3xl font-black text-blue-400 mt-2"><span id="val-t2">0.0</span><span class="text-lg text-slate-400"> cm</span></p>
+            </div>
+            <!-- Caudal -->
+            <div class="bg-slate-800 border border-slate-700 p-6 rounded-2xl shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 right-0 p-4 text-emerald-500/20 text-5xl font-black">💧</div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Caudalímetro YF-S201</h3>
+                <p class="text-3xl font-black text-emerald-400 mt-2"><span id="val-caudal">0.0</span><span class="text-lg text-slate-400"> L/m</span></p>
+            </div>
+        </div>
+
+        <!-- Sección de Motores y Control Activo -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Estado de Actuadores -->
+            <div class="bg-slate-800 border border-slate-700 p-6 rounded-2xl shadow-lg">
+                <h2 class="text-lg font-bold text-slate-200 mb-4 flex items-center gap-2">⚙️ Estado de Motores</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50 flex justify-between items-center">
+                        <span class="text-sm font-semibold text-slate-300">Motor 1</span>
+                        <span id="badge-m1" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-700 text-slate-400">OFF</span>
+                    </div>
+                    <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50 flex justify-between items-center">
+                        <span class="text-sm font-semibold text-slate-300">Motor 2</span>
+                        <span id="badge-m2" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-700 text-slate-400">OFF</span>
+                    </div>
+                    <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50 flex justify-between items-center">
+                        <span class="text-sm font-semibold text-slate-300">Motor 3</span>
+                        <span id="badge-m3" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-700 text-slate-400">OFF</span>
+                    </div>
+                    <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/50 flex justify-between items-center">
+                        <span class="text-sm font-semibold text-slate-300">Motor 4</span>
+                        <span id="badge-m4" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-700 text-slate-400">OFF</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Gráfica de Comportamiento (Línea de Tiempo) -->
+            <div class="lg:col-span-2 bg-slate-800 border border-slate-700 p-6 rounded-2xl shadow-lg flex flex-col justify-between">
+                <h2 class="text-lg font-bold text-slate-200 mb-2">📈 Línea de Tiempo del Comportamiento Hídrico</h2>
+                <div class="relative h-64 w-full">
+                    <canvas id="chartSensores"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script de Integración MQTT y Gráficas -->
+    <script>
+        // Configuración de Gráfica con Chart.js
+        const ctx = document.getElementById('chartSensores').getContext('2d');
+        const chartSensores = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    {
+                        label: 'Lluvia (%)',
+                        borderColor: '#22d3ee',
+                        backgroundColor: '#22d3ee22',
+                        data: [],
+                        tension: 0.3,
+                        fill: true
+                    },
+                    {
+                        label: 'Tanque 1 (cm)',
+                        borderColor: '#3b82f6',
+                        data: [],
+                        tension: 0.3
+                    },
+                    {
+                        label: 'Caudal (L/m)',
+                        borderColor: '#34d399',
+                        data: [],
+                        tension: 0.3
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } },
+                    y: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } }
+                },
+                plugins: { legend: { labels: { color: '#f1f5f9' } } }
+            }
+        });
+
+        // Configuración y Conexión Cliente MQTT vía WebSockets
+        const brokerHost = "broker.hivemq.com";
+        const brokerPort = 8000;
+        const clientId = "WebClient_" + Math.random().toString(16).substring(2, 8);
+        const topicSub = "fray/publica";
+
+        const client = new Paho.MQTT.Client(brokerHost, brokerPort, clientId);
+
+        client.onConnectionLost = (responseObject) => {
+            const statusEl = document.getElementById("conexion-estado");
+            statusEl.className = "mt-4 md:mt-0 px-4 py-2 bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-full text-xs font-semibold uppercase tracking-widest flex items-center gap-2";
+            statusEl.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Desconectado`;
+            console.error("Conexión MQTT perdida:", responseObject.errorMessage);
+            setTimeout(conectarMQTT, 5000);
+        };
+
+        client.onMessageArrived = (message) => {
+            try {
+                const data = JSON.parse(message.payloadString);
+                
+                // Actualizar textos en pantalla
+                document.getElementById("val-lluvia").innerText = data.lluvia_pct;
+                document.getElementById("val-lloviendo").innerText = data.lloviendo;
+                document.getElementById("val-t1").innerText = Number(data.tanque1_cm).toFixed(1);
+                document.getElementById("val-t2").innerText = Number(data.tanque2_cm).toFixed(1);
+                document.getElementById("val-caudal").innerText = Number(data.caudal_l_m).toFixed(1);
+
+                // Actualizar estados visuales de motores
+                actualizarMotorBadge("badge-m1", data.m1);
+                actualizarMotorBadge("badge-m2", data.m2);
+                actualizarMotorBadge("badge-m3", data.m3);
+                actualizarMotorBadge("badge-m4", data.m4);
+
+                // Alimentar la gráfica de línea de tiempo
+                const horaActual = new Date().toLocaleTimeString();
+                if (chartSensores.data.labels.length > 15) {
+                    chartSensores.data.labels.shift();
+                    chartSensores.data.datasets[0].data.shift();
+                    chartSensores.data.datasets[1].data.shift();
+                    chartSensores.data.datasets[2].data.shift();
+                }
+                chartSensores.data.labels.push(horaActual);
+                chartSensores.data.datasets[0].data.push(data.lluvia_pct);
+                chartSensores.data.datasets[1].data.push(data.tanque1_cm);
+                chartSensores.data.datasets[2].data.push(data.caudal_l_m);
+                chartSensores.update();
+
+            } catch (e) {
+                console.error("Error procesando payload JSON recibido:", e);
+            }
+        };
+
+        function actualizarMotorBadge(elementId, estado) {
+            const el = document.getElementById(elementId);
+            el.innerText = estado;
+            if (estado === "ON") {
+                el.className = "px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
+            } else {
+                el.className = "px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-700 text-slate-400";
+            }
+        }
+
+        function conectarMQTT() {
+            console.log("Conectando al broker MQTT...");
+            client.connect({
+                onSuccess: () => {
+                    const statusEl = document.getElementById("conexion-estado");
+                    statusEl.className = "mt-4 md:mt-0 px-4 py-2 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full text-xs font-semibold uppercase tracking-widest flex items-center gap-2";
+                    statusEl.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span> Conectado en Línea`;
+                    client.subscribe(topicSub);
+                    console.log("Suscrito exitosamente a: " + topicSub);
+                },
+                onFailure: (err) => {
+                    console.error("Fallo de conexión MQTT:", err.errorMessage);
+                    setTimeout(conectarMQTT, 5000);
+                },
+                useSSL: false
+            });
+        }
+
+        conectarMQTT();
+    </script>
+</body>
+</html>
